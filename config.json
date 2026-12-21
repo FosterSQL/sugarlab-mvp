@@ -1,0 +1,18 @@
+{
+  "port": "COM6",
+  "baudrate": 9600,
+  "bytesize": 8,
+  "parity": "N",
+  "stopbits": 1,
+  "xonxoff": false,
+  "rtscts": false,
+  "save_dir": "Mediciones",
+  "cmd_wavelength": "x",
+  "cmd_read": "n",
+  "cmd_print_plain": "p",
+  "cmd_reset": "0",
+  "line_ending": "",
+  "poll_enabled": false,
+  "poll_interval_ms": 1000,
+  "reconnect_interval_ms": 3000
+}

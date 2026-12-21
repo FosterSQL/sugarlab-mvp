@@ -1,0 +1,23 @@
+# Entorno virtual Python
+.venv/
+venv/
+env/
+
+# Cachés de Python y pruebas
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Mediciones generadas en laboratorio o pruebas locales
+Mediciones/
+mediciones_*.csv
+raw_*.log
+
+# Archivos del sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
