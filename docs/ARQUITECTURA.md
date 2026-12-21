@@ -1,6 +1,6 @@
 # Arquitectura de SugarLab MVP
 
-Este documento describe la arquitectura real implementada en SugarLab MVP (`v0.1.0`), basada en Python 3.13, PySide6, `pyserial` y `pytest`.
+Este documento describe la arquitectura real implementada en SugarLab MVP (`v0.1.3`), basada en Python 3.13, PySide6, `pyserial` y `pytest`.
 
 ## 1. Arquitectura por capas
 
@@ -8,13 +8,13 @@ El proyecto separa la interfaz gráfica, la coordinación de E/S serial, el tran
 
 | Capa | Módulo(s) | Responsabilidad principal |
 | --- | --- | --- |
-| Entrada | `main.py` | Parseo del argumento `--simulate`, creación de `QApplication`, carga de `config.json`, instanciación de `MeasurementStore`, `DeviceController` y `MainWindow`, y conexión automática a `"SIMULADOR"` cuando se pasa `--simulate`. |
+| Entrada | `main.py` | Parseo del argumento `--simulate`, creación de `QApplication`, carga de `config.json`, resolución relativa de `save_dir` con respaldo a `./Mediciones`, instanciación de `MeasurementStore`, `DeviceController` y `MainWindow`, y conexión automática a `"SIMULADOR"` cuando se pasa `--simulate`. |
 | UI (Presentación) | `sugarlab/ui/main_window.py`, `sugarlab/ui/widgets.py` | Ventana principal de alto contraste, tarjetas KPI en vivo, captura rápida con atajos de teclado, tabla diaria de solo lectura, selector de carpeta de guardado y panel colapsable de log crudo. |
 | Coordinación / Device | `sugarlab/device.py` | `DeviceController` (en el hilo de UI) gestiona el ciclo de vida de un `QThread` dedicado que ejecuta `_DeviceWorker` para polling, lectura continua, envío de comandos y reconexión automática. |
 | Transporte / Simulador | `sugarlab/transport.py`, `sugarlab/simulator.py` | Implementaciones concretas de la clase abstracta `Transport`: `SerialTransport` (puerto serial real vía `pyserial` + `list_ports()`) y `SimulatorTransport` (polarímetro simulado *thread-safe* en memoria). |
 | Protocolo | `sugarlab/protocol.py` | Parser puro `parse_line(raw: str) -> ParsedLine` sin excepciones; transforma tramas crudas en `Reading`, `WavelengthEvent`, `StatsLine` o `UnknownLine`. |
 | Almacenamiento | `sugarlab/storage.py` | `MeasurementStore` y `compute_sha256(reading)`: persistencia diaria *append-only* en CSV (`mediciones_YYYY-MM-DD.csv`) y bitácora cruda (`raw_YYYY-MM-DD.log`), protegida con `threading.Lock`. |
-| Configuración | `sugarlab/config.py` | `AppConfig`: carga y guardado JSON UTF-8 en `config.json` con valores por defecto y tolerancia a claves desconocidas o faltantes. |
+| Configuración | `sugarlab/config.py` | `AppConfig`: carga y guardado JSON UTF-8 en `config.json` con defaults portables (`save_dir = "Mediciones"`, comandos `x`/`n`/`p`/`0`), `resolve_save_dir()`, `format_save_dir_for_config()` y tolerancia a claves desconocidas o faltantes. |
 | Modelos y contratos | `sugarlab/models.py` | Dataclasses inmutables (`Reading`, `WavelengthEvent`, `StatsLine`, `UnknownLine`, `CapturedMeasurement`), enum `ConnectionState` y ABC `Transport`. |
 
 ## 2. Diagrama de arquitectura
@@ -40,7 +40,7 @@ flowchart TD
     Main --> Controller
     Main --> UI
     UI --> Widgets
-    UI -->|"slots: connect_device, disconnect_device, request_reading, toggle_wavelength, send_reset"| Controller
+    UI -->|"slots: connect_device, disconnect_device, request_reading, request_plain_print, set_polling, toggle_wavelength, send_reset"| Controller
     Controller -->|"señales: state_changed, reading_received, wavelength_changed, raw_line, error"| UI
     UI -->|"save, load_today, log_raw, set_save_dir"| Store
     Store --> CSV
@@ -69,7 +69,7 @@ La UI nunca ejecuta operaciones bloqueantes de E/S serial directamente:
    - `worker.error` → `DeviceController.error(str)` → `MainWindow._on_controller_error`
    - `worker.finished` → `thread.quit`
    - `thread.started` → `worker.run`
-3. **Cola de comandos *thread-safe*:** `request_reading()`, `toggle_wavelength()` y `send_reset()` invocan `_worker.enqueue_command(cmd)`, que inserta el comando en `queue.Queue[str]` (`self._cmd_queue`) y activa `self._wake_event.set()`.
+3. **Cola de comandos *thread-safe*:** `request_reading()`, `request_plain_print()`, `toggle_wavelength()` y `send_reset()` invocan `_worker.enqueue_command(cmd)`, que inserta el comando en `queue.Queue[str]` (`self._cmd_queue`) y activa `self._wake_event.set()`. `set_polling(enabled)` actualiza `_poll_event` en caliente.
 4. **Bucle de lectura, polling y reconexión (`_DeviceWorker.run`):**
    - Mientras `_stop_event` no esté activo, abre el transporte (`_create_transport()` + `transport.open()`).
    - Si falla la apertura con `TransportError` o `OSError`, emite `ConnectionState.ERROR` y `error(str)`, espera `reconnect_interval_ms` (por defecto `3000` ms) mediante `_stop_event.wait(...)` y reintenta.
@@ -81,7 +81,7 @@ La UI nunca ejecuta operaciones bloqueantes de E/S serial directamente:
    - Nota de implementación: aunque `_wake_event` se crea, limpia y activa al encolar comandos o detener el worker, el bucle no hace `wait()` sobre `_wake_event`; la respuesta rápida depende del timeout corto de `readline()` (20–100 ms o 50 ms).
    - Si la conexión cae en plena sesión (`TransportError` o `OSError`), cierra el transporte, emite `ConnectionState.ERROR` y `error(str)`, espera `reconnect_interval_ms` y vuelve a intentar conectar.
    - Al salir del bloque `finally`, cierra el transporte actual, emite `ConnectionState.DISCONNECTED` (`"Desconectado."`), emite `finished()` y solicita `current_thread.quit()`.
-5. **Comandos efectivos según modo:** en `DeviceController.__init__`, si `config.cmd_read` es `None`, en modo simulador (`simulate=True`) usa `"R"` y en modo real mantiene `None` (escucha pasiva). Análogamente, si `config.cmd_reset` es `None`, en modo simulador usa `"Z"` y en modo real mantiene `None`.
+5. **Comandos efectivos según modo:** en `AppConfig` los comandos confirmados son `cmd_wavelength="x"`, `cmd_read="n"`, `cmd_print_plain="p"` y `cmd_reset="0"`, con `poll_enabled=True`. Si un administrador configura explícitamente `cmd_read=None`, `cmd_print_plain=None` o `cmd_reset=None`, en modo simulador (`simulate=True`) se sustituyen por `"n"`, `"p"` y `"0"`, mientras que en modo real se mantienen en `None` y emiten error claro sin escribir bytes.
 6. **Cierre seguro:** `MainWindow.closeEvent()` llama a `self._controller.disconnect_device()`. Este método activa `worker.stop()` (marca `_stop_event`, `_wake_event` y cierra el transporte actual para desbloquear E/S), llama a `thread.quit()`, espera hasta 5000 ms (`thread.wait(5000)`) y programa `deleteLater()` tanto en `worker` como en `thread`.
 
 ## 4. Propiedad y responsabilidad de cada módulo en `sugarlab/`
@@ -120,11 +120,12 @@ El hash **no** incluye `id`, `saved_at`, `received_at`, `title` ni `description`
 > **Discrepancia / nota técnica detectada:** aunque la etiqueta informativa del encabezado de la tabla en `sugarlab/ui/main_window.py` indica `"Solo lectura · Integridad verificada con SHA-256"`, actualmente `MeasurementStore.load_today()` **no recalcula ni valida** el hash SHA-256 al cargar el CSV, y tampoco existe un botón o rutina automática de verificación de integridad en la UI. El hash se calcula y almacena correctamente al guardar cada captura para auditoría externa o futura verificación.
 
 ### Configuración persistida en `config.json`
-`main.py` carga `config.json` desde la raíz del paquete (`Path(__file__).resolve().parent / "config.json"`). `AppConfig.load()` crea el archivo con valores por defecto si no existe e ignora claves JSON desconocidas. La UI persiste automáticamente en `config.json` dos cambios realizados por el operador:
+`main.py` carga `config.json` desde la raíz del paquete (`Path(__file__).resolve().parent / "config.json"`) y resuelve `save_dir` de forma relativa a dicha raíz (`AppConfig.resolve_save_dir(base_dir)`), con respaldo automático a `./Mediciones` si una ruta previa no es accesible. La UI persiste automáticamente en `config.json` tres cambios realizados por el operador:
 - El puerto `port` (al pulsar `Conectar` en modo real con un puerto distinto).
-- La carpeta `save_dir` (al cambiarla con `Carpeta de guardado…`).
+- La carpeta `save_dir` (al cambiarla con `Carpeta de guardado…`, guardándola como ruta relativa si pertenece al proyecto).
+- La preferencia `poll_enabled` (al marcar o desmarcar la casilla `Lectura en vivo`).
 
-El resto de los parámetros (`baudrate`, `bytesize`, `parity`, `stopbits`, `xonxoff`, `rtscts`, `cmd_wavelength`, `cmd_read`, `cmd_reset`, `line_ending`, `poll_interval_ms`, `reconnect_interval_ms`) se editan directamente en `config.json`.
+El resto de los parámetros (`baudrate`, `bytesize`, `parity`, `stopbits`, `xonxoff`, `rtscts`, `cmd_wavelength`, `cmd_read`, `cmd_print_plain`, `cmd_reset`, `line_ending`, `poll_interval_ms`, `reconnect_interval_ms`) se editan directamente en `config.json`.
 
 ### Pruebas automatizadas en modo `offscreen`
 - `pytest.ini` define únicamente `pythonpath = .` y `testpaths = tests`.
@@ -132,13 +133,14 @@ El resto de los parámetros (`baudrate`, `bytesize`, `parity`, `stopbits`, `xonx
 
 ## 6. Alcance del MVP vs. fuera de alcance
 
-### Incluido en SugarLab MVP (`v0.1.0`)
-- Comunicación serial RS-232/COM con auto-reconexión y modo simulador (`--simulate`).
+### Incluido en SugarLab MVP (`v0.1.3`)
+- Comunicación serial RS-232/COM (`9600 8N1`) con auto-reconexión, lectura en vivo controlable y modo simulador (`--simulate`).
 - Parser robusto del formato observado del polarímetro (separador `;`, espacios, bloques estadísticos y eventos de longitud de onda).
+- Comandos confirmados (`x`, `n`/`a`, `p`, `0`) y rutas 100% relativas (`./Mediciones`).
 - Interfaz PySide6 en español orientada a captura rápida (>150 muestras/día según comentario de clase `MainWindow`).
 - Persistencia diaria *append-only* en CSV compatible con Excel (`utf-8-sig`, `;`) con SHA-256 por captura y log crudo diario.
-- Confirmación obligatoria con `No` por defecto antes de enviar `RESET`.
-- Suite automatizada de 63 pruebas con `pytest`.
+- Confirmación obligatoria con `No` por defecto antes de enviar `RESET` (`"0"`).
+- Suite automatizada de 66 pruebas con `pytest`.
 
 ### Fuera de alcance en este MVP
 - Impresión directa de reportes o tickets.

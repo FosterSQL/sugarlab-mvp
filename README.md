@@ -101,6 +101,7 @@ sugarlab_mvp/
 
 ## Documentación
 
+- **[Documentación Técnica Completa (Word .docx — Estándar IEEE/ISO)](docs/Documentacion_Tecnica_SugarLab_MVP.docx)**
 - [Arquitectura](docs/ARQUITECTURA.md)
 - [Protocolo serial](docs/PROTOCOLO.md)
 - [Manual de usuario](docs/MANUAL_USUARIO.md)
