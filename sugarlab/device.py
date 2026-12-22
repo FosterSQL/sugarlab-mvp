@@ -10,7 +10,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from sugarlab.config import AppConfig
-from sugarlab.models import ConnectionState, Reading, Transport, WavelengthEvent
+from sugarlab.models import ConnectionState, ParsedLine, Reading, Transport, WavelengthEvent
 from sugarlab.protocol import parse_line
 from sugarlab.simulator import SimulatorTransport
 from sugarlab.transport import SerialTransport, TransportError
@@ -36,6 +36,8 @@ class _DeviceWorker(QObject):
         poll_enabled: bool,
         transport_factory: Optional[Callable[[str], Transport]],
         simulate: bool,
+        wavelength_settle_s: float = 2.5,
+        command_gap_s: float = 0.15,
     ) -> None:
         super().__init__()
         self._port = port
@@ -47,12 +49,15 @@ class _DeviceWorker(QObject):
         self._line_ending = config.line_ending
         self._poll_interval_s = max(0.01, config.poll_interval_ms / 1000.0)
         self._reconnect_interval_s = max(0.01, config.reconnect_interval_ms / 1000.0)
+        self._wavelength_settle_s = max(0.0, wavelength_settle_s)
+        self._command_gap_s = max(0.0, command_gap_s)
         self._transport_factory = transport_factory
         self._simulate = simulate
 
         self._poll_event = threading.Event()
         if poll_enabled:
             self._poll_event.set()
+        self._poll_reset_event = threading.Event()
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
         self._cmd_queue: queue.Queue[str] = queue.Queue()
@@ -62,9 +67,12 @@ class _DeviceWorker(QObject):
     def set_polling(self, enabled: bool) -> None:
         """Activa o desactiva el polling automático en caliente (thread-safe)."""
         if enabled:
+            if not self._poll_event.is_set():
+                self._poll_reset_event.set()
             self._poll_event.set()
         else:
             self._poll_event.clear()
+            self._poll_reset_event.clear()
         self._wake_event.set()
 
     def enqueue_command(self, cmd: str) -> None:
@@ -119,13 +127,14 @@ class _DeviceWorker(QObject):
         payload = f"{cmd}{self._line_ending}".encode("utf-8")
         transport.write(payload)
 
-    def _handle_line(self, line: str) -> None:
+    def _handle_line(self, line: str) -> ParsedLine:
         self.raw_line.emit(line)
         parsed = parse_line(line)
         if isinstance(parsed, Reading):
             self.reading_received.emit(parsed)
         elif isinstance(parsed, WavelengthEvent):
             self.wavelength_changed.emit(parsed.wavelength_nm)
+        return parsed
 
     @Slot()
     def run(self) -> None:
@@ -183,12 +192,25 @@ class _DeviceWorker(QObject):
                     while not self._stop_event.is_set():
                         self._wake_event.clear()
 
+                        if self._poll_reset_event.is_set():
+                            self._poll_reset_event.clear()
+                            next_poll_at = time.monotonic()
+
                         while not self._stop_event.is_set():
                             try:
                                 cmd = self._cmd_queue.get_nowait()
                             except queue.Empty:
                                 break
                             self._send_command(transport, cmd)
+                            now_cmd = time.monotonic()
+                            if cmd == self._cmd_wavelength:
+                                next_poll_at = max(
+                                    next_poll_at, now_cmd + self._wavelength_settle_s
+                                )
+                            else:
+                                next_poll_at = max(
+                                    next_poll_at, now_cmd + self._command_gap_s
+                                )
 
                         if self._stop_event.is_set():
                             break
@@ -207,7 +229,9 @@ class _DeviceWorker(QObject):
 
                         line = transport.readline(timeout=read_timeout)
                         if line is not None:
-                            self._handle_line(line)
+                            parsed = self._handle_line(line)
+                            if isinstance(parsed, WavelengthEvent):
+                                next_poll_at = min(next_poll_at, time.monotonic() + 0.3)
                 except (TransportError, OSError) as exc:
                     if not self._stop_event.is_set():
                         lost_connection = True
@@ -246,11 +270,16 @@ class DeviceController(QObject):
         transport_factory: Optional[Callable[[str], Transport]] = None,
         simulate: bool = False,
         parent: Optional[QObject] = None,
+        *,
+        wavelength_settle_s: float = 2.5,
+        command_gap_s: float = 0.15,
     ) -> None:
         super().__init__(parent)
         self._config = config
         self._transport_factory = transport_factory
         self._simulate = simulate
+        self._wavelength_settle_s = wavelength_settle_s
+        self._command_gap_s = command_gap_s
 
         self._effective_cmd_read: Optional[str] = (
             config.cmd_read if config.cmd_read is not None else ("n" if simulate else None)
@@ -283,6 +312,8 @@ class DeviceController(QObject):
             poll_enabled=self._poll_enabled,
             transport_factory=self._transport_factory,
             simulate=self._simulate,
+            wavelength_settle_s=self._wavelength_settle_s,
+            command_gap_s=self._command_gap_s,
         )
         worker.moveToThread(thread)
 

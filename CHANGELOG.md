@@ -2,6 +2,17 @@
 
 Todos los cambios notables de **SugarLab MVP** se documentan en este archivo siguiendo el formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico.
 
+## [0.1.4] - 2026-12-22
+
+### Corregido
+- **CSV compatible con Excel en México/LatAm/US (`storage.py`, `config.py`, `config.json`, `main.py`):** delimitador por defecto cambiado a **coma (`,`)** (`csv_delimiter = ","`) con BOM UTF-8 (`utf-8-sig`) para separar correctamente las 15 columnas al abrir en Excel; autodetección de `,` o `;` al leer/anexar archivos existentes para mantener compatibilidad hacia atrás.
+- **Tramas fragmentadas / primera medición en blanco (`transport.py`, `protocol.py`):** `SerialTransport.readline()` ahora acumula en un buffer persistente y solo entrega líneas completas (`\r\n`, `\n`, o `\r`), evitando cortes tipo `"2"` + `"2.12.2026..."` a 9600 baudios; se limpia el buffer de entrada al abrir (`reset_input_buffer()`) y se ejecuta `flush()` tras cada escritura. `_TIMESTAMP_PATTERN` tolera además día/mes/hora de 1 o 2 dígitos.
+- **Cambio de longitud de onda (`x`) durante lectura en vivo (`device.py`, `main_window.py`):** pausa automática del polling (`wavelength_settle_s = 2.5 s`) tras enviar `"x"` (reanudando ~0.3 s después de confirmar el `WavelengthEvent`) y separación mínima de `0.15 s` entre comandos para no pisar el cambio del motor óptico; aviso inmediato en barra de estado al pulsar `F2`.
+- **Visibilidad en Windows 11 Modo Oscuro y layout en pantallas 1366×768 (`main.py`, `widgets.py`, `main_window.py`):** estilo `Fusion` forzado, estilos explícitos de alto contraste para `QComboBox QAbstractItemView` (desplegable de puertos), `QCheckBox` (`Lectura en vivo`) y `QMessageBox`; barra superior acotada para evitar recortes horizontales y alturas mínimas fijas en las tarjetas KPI al expandir el log crudo.
+
+### Pruebas
+- Añadido `tests/test_transport.py` y pruebas de regresión en `test_storage.py`, `test_protocol.py`, `test_device.py` y `test_ui_smoke.py` (**80 pruebas verdes**).
+
 ## [0.1.3] - 2026-12-21
 
 ### Cambiado

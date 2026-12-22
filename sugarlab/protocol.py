@@ -22,8 +22,8 @@ from sugarlab.models import (
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _POSITIVE_DECIMAL_RE = re.compile(r"^\d+(?:\.\d+)?$")
 _TIMESTAMP_PATTERN = (
-    r"(?:\d{2}[./]\d{2}[./]\d{4}\s+\d{2}:\d{2}(?::\d{2})?"
-    r"|\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}(?::\d{2})?)"
+    r"(?:\d{1,2}[./]\d{1,2}[./]\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?"
+    r"|\d{4}-\d{1,2}-\d{1,2}[T\s]\d{1,2}:\d{2}(?::\d{2})?)"
 )
 _TIMESTAMP_FULL_RE = re.compile(rf"^{_TIMESTAMP_PATTERN}$")
 _TIMESTAMP_PREFIX_RE = re.compile(rf"^({_TIMESTAMP_PATTERN})\s+(.+)$")

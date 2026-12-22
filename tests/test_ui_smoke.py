@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QMes
 
 from sugarlab.models import CapturedMeasurement, ConnectionState, Reading
 from sugarlab.ui.main_window import SIMULATOR_PORT_NAME, MainWindow
+from sugarlab.ui.widgets import APP_STYLESHEET
 
 CSV_COLUMNS = [
     "id",
@@ -138,7 +139,7 @@ class StubMeasurementStore:
         csv_path = self._csv_path()
         file_exists = csv_path.exists()
         with csv_path.open("a", encoding="utf-8-sig", newline="") as fh:
-            writer = csv.writer(fh, delimiter=";")
+            writer = csv.writer(fh, delimiter=",")
             if not file_exists:
                 writer.writerow(CSV_COLUMNS)
             writer.writerow(
@@ -313,7 +314,7 @@ def test_capture_adds_table_row_and_writes_csv_with_sha256(qapp, tmp_path: Path)
         csv_files = list(tmp_path.glob("mediciones_*.csv"))
         assert len(csv_files) == 1
         with csv_files[0].open("r", encoding="utf-8-sig", newline="") as fh:
-            reader = csv.DictReader(fh, delimiter=";")
+            reader = csv.DictReader(fh, delimiter=",")
             assert reader.fieldnames is not None
             assert "sha256" in reader.fieldnames
             rows = list(reader)
@@ -436,5 +437,62 @@ def test_simulate_mode_raw_log_and_change_save_dir(
         assert config.save_dir == "otras_mediciones"
         assert config.saved_paths == [tmp_path / "config.json"]
         assert window.save_dir_edit.text() == str(new_dir.resolve())
+    finally:
+        window.close()
+
+
+def test_stylesheet_defines_combobox_popup_and_checkbox_contrast() -> None:
+    assert "QComboBox QAbstractItemView" in APP_STYLESHEET
+    assert "QCheckBox" in APP_STYLESHEET
+    assert "QMessageBox" in APP_STYLESHEET
+
+
+def test_ports_and_live_poll_checkbox_remain_visible_after_reconnect_cycles(
+    qapp, tmp_path: Path
+) -> None:
+    window, _, controller, _ = _build_window(tmp_path)
+    try:
+        window.show()
+        qapp.processEvents()
+
+        for _ in range(3):
+            window.connect_btn.click()
+            qapp.processEvents()
+            assert not window.status_indicator.status_label.text().startswith(
+                "Conectado — Conectado"
+            )
+            window.connect_btn.click()
+            qapp.processEvents()
+            window.refresh_ports()
+            qapp.processEvents()
+
+        assert window.port_combo.count() >= 2
+        assert window.port_combo.itemText(0) == "COM6"
+        assert window.live_poll_checkbox.isVisibleTo(window)
+        assert window.live_poll_checkbox.text() == "Lectura en vivo"
+    finally:
+        window.close()
+
+
+def test_expanding_raw_log_preserves_metric_card_minimum_heights(
+    qapp, tmp_path: Path
+) -> None:
+    window, _, _, _ = _build_window(tmp_path)
+    try:
+        window.show()
+        window.raw_log_panel.set_expanded(True)
+        qapp.processEvents()
+
+        cards = (
+            window.live_panel.sugar_card,
+            window.live_panel.angle_card,
+            window.live_panel.temp_card,
+            window.live_panel.tube_card,
+            window.live_panel.wavelength_card,
+            window.live_panel.absorbance_card,
+        )
+        for card in cards:
+            assert card.minimumHeight() >= 70
+        assert window.live_panel.sugar_card.minimumHeight() >= 120
     finally:
         window.close()

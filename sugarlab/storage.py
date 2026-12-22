@@ -67,13 +67,43 @@ def _parse_optional_float(value: str) -> Optional[float]:
     return float(stripped)
 
 
+def _detect_csv_delimiter(csv_path: Path, default: str = ",") -> str:
+    """Detecta el delimitador (',' o ';') a partir del encabezado de un CSV existente."""
+    fallback = default if default else ","
+    if not csv_path.exists():
+        return fallback
+    try:
+        if csv_path.stat().st_size == 0:
+            return fallback
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            header_line = handle.readline()
+    except OSError:
+        return fallback
+
+    if not header_line:
+        return fallback
+    comma_count = header_line.count(",")
+    semicolon_count = header_line.count(";")
+    if semicolon_count > comma_count and semicolon_count > 0:
+        return ";"
+    if comma_count > semicolon_count and comma_count > 0:
+        return ","
+    return fallback
+
+
 class MeasurementStore:
     """Gestiona la persistencia diaria append-only de mediciones y tramas crudas."""
 
-    def __init__(self, save_dir: Path | str) -> None:
+    def __init__(self, save_dir: Path | str, delimiter: str = ",") -> None:
         self._lock = threading.Lock()
         self._save_dir = Path(save_dir)
+        self._delimiter = delimiter if delimiter else ","
         self._save_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def delimiter(self) -> str:
+        """Delimitador por defecto usado al crear nuevos archivos CSV."""
+        return self._delimiter
 
     @property
     def save_dir(self) -> Path:
@@ -125,13 +155,14 @@ class MeasurementStore:
             if write_header:
                 # Escribir BOM UTF-8 únicamente al crear o inicializar un archivo vacío.
                 with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
-                    writer = csv.writer(handle, delimiter=";", lineterminator="\n")
+                    writer = csv.writer(handle, delimiter=self._delimiter, lineterminator="\n")
                     writer.writerow(CSV_COLUMNS)
                     writer.writerow(row)
             else:
-                # Usar utf-8 sin BOM al anexar para evitar insertar un segundo BOM intermedio.
+                # Usar utf-8 sin BOM al anexar y respetar el delimitador del archivo existente.
+                existing_delimiter = _detect_csv_delimiter(csv_path, self._delimiter)
                 with csv_path.open("a", encoding="utf-8", newline="") as handle:
-                    writer = csv.writer(handle, delimiter=";", lineterminator="\n")
+                    writer = csv.writer(handle, delimiter=existing_delimiter, lineterminator="\n")
                     writer.writerow(row)
 
         return CapturedMeasurement(
@@ -156,10 +187,11 @@ class MeasurementStore:
         """Carga las capturas registradas en el archivo CSV del día actual."""
         with self._lock:
             csv_path = self._csv_path_for(datetime.now())
-            if not csv_path.exists():
+            if not csv_path.exists() or csv_path.stat().st_size == 0:
                 return []
+            detected_delimiter = _detect_csv_delimiter(csv_path, self._delimiter)
             with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.DictReader(handle, delimiter=";")
+                reader = csv.DictReader(handle, delimiter=detected_delimiter)
                 rows = list(reader)
 
         measurements: List[CapturedMeasurement] = []

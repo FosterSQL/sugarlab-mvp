@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
 
     app = QApplication(sys.argv if argv is None else [sys.argv[0], *argv])
+    app.setStyle("Fusion")
     app.setApplicationName("SugarLab MVP")
     app.setOrganizationName("SugarProject")
 
@@ -41,12 +42,12 @@ def main(argv: list[str] | None = None) -> int:
 
     resolved_save_dir = config.resolve_save_dir(base_dir)
     try:
-        store = MeasurementStore(resolved_save_dir)
+        store = MeasurementStore(resolved_save_dir, delimiter=config.csv_delimiter)
     except OSError:
         # Si config.json venía con una ruta absoluta de otra PC que no existe/no se puede crear,
         # usar la carpeta relativa local 'Mediciones' y persistirla.
         fallback_dir = (base_dir / "Mediciones").resolve()
-        store = MeasurementStore(fallback_dir)
+        store = MeasurementStore(fallback_dir, delimiter=config.csv_delimiter)
         config.save_dir = "Mediciones"
         config.save(config_path)
     controller = DeviceController(config, simulate=args.simulate)

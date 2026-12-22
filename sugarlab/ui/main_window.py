@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QStatusBar,
     QTableWidget,
     QTableWidgetItem,
@@ -91,8 +92,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(
             "SugarLab MVP — Polarímetro" + (" [SIMULACIÓN]" if simulate else "")
         )
-        self.resize(1180, 780)
-        self.setMinimumSize(940, 650)
+        self.resize(1120, 720)
+        self.setMinimumSize(900, 620)
         self.setStyleSheet(APP_STYLESHEET)
 
         self._build_ui()
@@ -168,6 +169,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.connect_btn)
 
         self.live_poll_checkbox = QCheckBox("Lectura en vivo", bar)
+        self.live_poll_checkbox.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.live_poll_checkbox.setChecked(bool(getattr(self._config, "poll_enabled", True)))
         self.live_poll_checkbox.setToolTip(
             "Envía periódicamente el comando de lectura con delimitador ('n' por defecto) "
@@ -379,7 +381,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def refresh_ports(self) -> None:
-        previous = self.port_combo.currentText()
+        previous = self.port_combo.currentText().strip()
         ports: list[str] = []
 
         if self._simulate:
@@ -392,11 +394,16 @@ class MainWindow(QMainWindow):
                 self._notify_status(f"Error al listar puertos: {exc}")
                 discovered = []
             for port in discovered:
-                if port and port not in ports:
-                    ports.append(port)
+                clean_port = port.strip() if isinstance(port, str) else ""
+                if clean_port and clean_port not in ports:
+                    ports.append(clean_port)
 
         if not self._simulate and self._config.port and self._config.port not in ports:
             ports.insert(0, self._config.port)
+
+        if previous and previous not in ports:
+            if self._simulate or previous != SIMULATOR_PORT_NAME:
+                ports.append(previous)
 
         self.port_combo.blockSignals(True)
         self.port_combo.clear()
@@ -407,6 +414,8 @@ class MainWindow(QMainWindow):
             self.port_combo.setCurrentText(SIMULATOR_PORT_NAME)
         elif self._config.port in ports:
             self.port_combo.setCurrentText(self._config.port)
+        elif ports:
+            self.port_combo.setCurrentIndex(0)
         self.port_combo.blockSignals(False)
 
     def _on_connect_clicked(self) -> None:
@@ -513,6 +522,7 @@ class MainWindow(QMainWindow):
         return measurement
 
     def _on_toggle_wavelength(self) -> None:
+        self._notify_status("Solicitando cambio de longitud de onda ('x')…")
         self._controller.toggle_wavelength()
 
     def _on_request_reading(self) -> None:

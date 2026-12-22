@@ -200,3 +200,17 @@ def test_parse_non_string_inputs_do_not_raise() -> None:
 
     res_list = parse_line(["a", "b"])  # type: ignore[arg-type]
     assert isinstance(res_list, UnknownLine)
+
+
+def test_parse_reading_accepts_single_digit_day_month_hour() -> None:
+    raw = "2.12.2026 8:14   -0.03  -0.010   21.40  200.0 589.44 -0.5"
+    result = parse_line(raw)
+
+    assert isinstance(result, Reading)
+    assert result.device_timestamp == "2.12.2026 8:14"
+    assert result.sugar_z == -0.03
+    assert result.angle_deg == -0.010
+    assert result.temp_c == 21.40
+    assert result.tube_mm == 200.0
+    assert result.wavelength_nm == 589.44
+    assert result.absorbance == -0.5

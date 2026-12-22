@@ -58,6 +58,7 @@ def test_config_load_creates_default_file(tmp_path: Path) -> None:
     assert cfg.xonxoff is False
     assert cfg.rtscts is False
     assert cfg.save_dir == "Mediciones"
+    assert cfg.csv_delimiter == ","
     assert cfg.resolve_save_dir(tmp_path) == (tmp_path / "Mediciones").resolve()
     assert format_save_dir_for_config(tmp_path / "datos" / "zafra", tmp_path) == "datos/zafra"
     assert cfg.cmd_wavelength == "x"
@@ -70,6 +71,7 @@ def test_config_load_creates_default_file(tmp_path: Path) -> None:
     assert cfg.reconnect_interval_ms == 3000
 
     saved_data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    assert saved_data["csv_delimiter"] == ","
     assert saved_data["cmd_wavelength"] == "x"
     assert saved_data["cmd_read"] == "n"
     assert saved_data["cmd_print_plain"] == "p"
@@ -88,6 +90,7 @@ def test_config_save_load_roundtrip(tmp_path: Path) -> None:
         xonxoff=True,
         rtscts=True,
         save_dir=str(tmp_path / "mediciones_ñ"),
+        csv_delimiter=";",
         cmd_wavelength="W",
         cmd_read="R",
         cmd_print_plain="P",
@@ -124,6 +127,7 @@ def test_config_load_tolerates_unknown_and_missing_keys(tmp_path: Path) -> None:
     assert cfg.poll_interval_ms == 250
     # Campos faltantes caen en sus valores por defecto.
     assert cfg.baudrate == 9600
+    assert cfg.csv_delimiter == ","
     assert cfg.cmd_wavelength == "x"
     assert cfg.cmd_read == "n"
     assert cfg.cmd_print_plain == "p"
@@ -188,7 +192,7 @@ def test_store_save_utf8_bom_once_and_preserves_accents(tmp_path: Path) -> None:
     assert raw_bytes.count(UTF8_BOM) == 1
 
     text = raw_bytes.decode("utf-8-sig")
-    assert text.splitlines()[0] == ";".join(CSV_COLUMNS)
+    assert text.splitlines()[0] == ",".join(CSV_COLUMNS)
     assert "Muestra caña #1 (ácida)" in text
     assert "Blanco óptico ñ" in text
     assert "áéíóú ü" in text
@@ -318,3 +322,67 @@ def test_store_log_raw_append_only_utf8(tmp_path: Path) -> None:
         "589.44",
     ]
     assert content.endswith("\n")
+
+
+def test_store_comma_csv_preserves_semicolons_in_raw_and_commas_in_description(
+    tmp_path: Path,
+) -> None:
+    store = MeasurementStore(tmp_path / "comma_csv")
+    assert store.delimiter == ","
+
+    reading = _make_reading(
+        raw="22.12.2026 08:14;  -0.03; -0.010;  21.41; 200.0;589.44;-0.5;"
+    )
+    description = 'Muestra 1, clarificada, con "comillas" y punto y coma; turno A'
+    saved = store.save(reading, title="Lote 7, tanque B", description=description)
+
+    csv_path = next(store.save_dir.glob("mediciones_*.csv"))
+    header = csv_path.read_text(encoding="utf-8-sig").splitlines()[0]
+    assert header == ",".join(CSV_COLUMNS)
+
+    loaded = store.load_today()
+    assert len(loaded) == 1
+    assert loaded[0].id == saved.id
+    assert loaded[0].title == "Lote 7, tanque B"
+    assert loaded[0].description == description
+    assert loaded[0].reading.raw == reading.raw
+    assert loaded[0].sha256 == saved.sha256
+
+
+def test_store_reads_legacy_semicolon_csv_and_appends_consistently(
+    tmp_path: Path,
+) -> None:
+    save_dir = tmp_path / "legacy"
+    save_dir.mkdir(parents=True, exist_ok=True)
+    today = datetime.now().strftime("%Y-%m-%d")
+    csv_path = save_dir / f"mediciones_{today}.csv"
+
+    legacy_store = MeasurementStore(save_dir, delimiter=";")
+    r_legacy = _make_reading(
+        sugar_z=11.11,
+        raw="22.12.2026 08:00;  11.11;   3.840;  22.00; 200.0;589.44;  0.1;",
+    )
+    saved_legacy = legacy_store.save(r_legacy, "Legada", "Escrita con punto y coma")
+    assert csv_path.read_text(encoding="utf-8-sig").splitlines()[0] == ";".join(CSV_COLUMNS)
+
+    # Ahora abrimos la misma carpeta con delimitador por defecto ',' (nuevo)
+    modern_store = MeasurementStore(save_dir, delimiter=",")
+    loaded_before = modern_store.load_today()
+    assert len(loaded_before) == 1
+    assert loaded_before[0].id == saved_legacy.id
+    assert loaded_before[0].title == "Legada"
+    assert loaded_before[0].reading.raw == r_legacy.raw
+
+    # Anexar en el mismo día debe mantener consistencia de delimitador ';'
+    r_new = _make_reading(
+        sugar_z=22.22,
+        raw="22.12.2026 08:30;  22.22;   7.690;  22.50; 200.0;882.60;  0.2;",
+    )
+    saved_new = modern_store.save(r_new, "Nueva", "Anexada, con coma")
+
+    loaded_after = modern_store.load_today()
+    assert len(loaded_after) == 2
+    assert loaded_after[0].id == saved_legacy.id
+    assert loaded_after[1].id == saved_new.id
+    assert loaded_after[1].description == "Anexada, con coma"
+    assert loaded_after[1].reading.raw == r_new.raw

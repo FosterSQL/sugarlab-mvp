@@ -34,6 +34,7 @@ class AppConfig:
     xonxoff: bool = False
     rtscts: bool = False
     save_dir: str = DEFAULT_SAVE_DIR
+    csv_delimiter: str = ","
     cmd_wavelength: str = "x"
     cmd_read: Optional[str] = "n"
     cmd_print_plain: Optional[str] = "p"

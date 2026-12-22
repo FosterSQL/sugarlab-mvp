@@ -198,9 +198,73 @@ QLineEdit[readOnly="true"] {
     color: #334155;
 }
 
+QComboBox:disabled {
+    background-color: #F1F5F9;
+    color: #475569;
+    border-color: #CBD5E1;
+}
+
 QComboBox::drop-down {
-    border: none;
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
     width: 24px;
+    border-left: 1px solid #CBD5E1;
+    background-color: #F8FAFC;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    selection-background-color: #0284C7;
+    selection-color: #FFFFFF;
+    border: 1px solid #94A3B8;
+    padding: 2px;
+    outline: 0;
+}
+
+QCheckBox {
+    color: #0F172A;
+    font-size: 13px;
+    font-weight: 600;
+    spacing: 6px;
+}
+
+QCheckBox:disabled {
+    color: #64748B;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid #64748B;
+    border-radius: 4px;
+    background-color: #FFFFFF;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #0284C7;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #0369A1;
+    border-color: #075985;
+}
+
+QCheckBox::indicator:disabled {
+    background-color: #E2E8F0;
+    border-color: #CBD5E1;
+}
+
+QMessageBox {
+    background-color: #FFFFFF;
+    color: #0F172A;
+}
+
+QMessageBox QLabel {
+    background-color: transparent;
+    color: #0F172A;
 }
 
 QPushButton {
@@ -413,12 +477,16 @@ class ConnectionStatusIndicator(QWidget):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.setMaximumWidth(340)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(7)
 
         self.dot = _StatusDot(12, self)
         self.status_label = QLabel("Desconectado", self)
+        self.status_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.status_label.setStyleSheet("font-weight: 700; color: #334155;")
 
         layout.addWidget(self.dot)
@@ -429,7 +497,14 @@ class ConnectionStatusIndicator(QWidget):
     def set_state(self, state: ConnectionState, message: str = "") -> None:
         color, default_text = self._STATE_MAP.get(state, ("#64748B", "Desconectado"))
         self.dot.set_color(color)
-        text = f"{default_text} — {message}" if message else default_text
+        clean_msg = message.strip()
+        base_prefix = default_text.rstrip("….").lower()
+        if not clean_msg:
+            text = default_text
+        elif clean_msg.lower().startswith(base_prefix):
+            text = clean_msg
+        else:
+            text = f"{default_text} — {clean_msg}"
         self.status_label.setText(text)
         self.status_label.setStyleSheet(f"font-weight: 700; color: {color};")
         self.status_label.setToolTip(text)
@@ -464,7 +539,8 @@ class MetricCard(QFrame):
         self._primary = primary
         self._base_object_name = "metricCardPrimary" if primary else "metricCard"
         self.setObjectName(self._base_object_name)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setMinimumHeight(124 if primary else 74)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16 if primary else 12, 12 if primary else 10, 16 if primary else 12, 12 if primary else 10)
@@ -561,6 +637,7 @@ class LiveReadingPanel(QFrame):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("livePanel")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 14)
@@ -738,8 +815,8 @@ class RawLogPanel(QFrame):
         self.log_view.setObjectName("rawLogView")
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(max_lines)
-        self.log_view.setMinimumHeight(130)
-        self.log_view.setMaximumHeight(190)
+        self.log_view.setMinimumHeight(85)
+        self.log_view.setMaximumHeight(135)
         self.log_view.setPlaceholderText("Sin tramas recibidas todavía…")
         self.log_view.setVisible(False)
         root.addWidget(self.log_view)

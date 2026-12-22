@@ -351,3 +351,77 @@ def test_auto_reconnect_after_mid_session_drop() -> None:
         assert readings[0].sugar_z == pytest.approx(15.00)
     finally:
         controller.disconnect_device()
+
+
+def test_toggle_wavelength_pauses_polling_until_confirmation() -> None:
+    _get_app()
+    cfg = AppConfig(
+        poll_enabled=True,
+        poll_interval_ms=50,
+        reconnect_interval_ms=100,
+    )
+    fake = _RecordingTransport()
+    controller = DeviceController(
+        config=cfg,
+        transport_factory=lambda _port: fake,
+        simulate=False,
+        wavelength_settle_s=0.8,
+    )
+
+    states: list[ConnectionState] = []
+    wavelengths: list[float] = []
+    controller.state_changed.connect(lambda st, _msg: states.append(st))
+    controller.wavelength_changed.connect(wavelengths.append)
+
+    try:
+        controller.connect_device("COM6")
+        assert _wait_until(lambda: b"n" in fake.written, timeout=2.0)
+
+        controller.toggle_wavelength()
+        assert _wait_until(lambda: b"x" in fake.written, timeout=1.5)
+        idx_x = fake.written.index(b"x")
+
+        # Durante la ventana de asentamiento no debe dispararse b"n" tras b"x".
+        time.sleep(0.25)
+        assert fake.written[idx_x + 1 :] == []
+
+        # Al llegar la confirmación de longitud de onda debe reanudar el polling pronto.
+        fake.push_line("882.60")
+        assert _wait_until(lambda: len(wavelengths) >= 1, timeout=1.5)
+        assert wavelengths[0] == pytest.approx(882.60)
+        assert _wait_until(lambda: b"n" in fake.written[idx_x + 1 :], timeout=1.5)
+    finally:
+        controller.disconnect_device()
+
+
+def test_toggle_wavelength_resumes_polling_after_settle_window_without_reply() -> None:
+    _get_app()
+    cfg = AppConfig(
+        poll_enabled=True,
+        poll_interval_ms=50,
+        reconnect_interval_ms=100,
+    )
+    fake = _RecordingTransport()
+    controller = DeviceController(
+        config=cfg,
+        transport_factory=lambda _port: fake,
+        simulate=False,
+        wavelength_settle_s=0.25,
+    )
+
+    try:
+        controller.connect_device("COM6")
+        assert _wait_until(lambda: b"n" in fake.written, timeout=2.0)
+
+        controller.toggle_wavelength()
+        assert _wait_until(lambda: b"x" in fake.written, timeout=1.5)
+        idx_x = fake.written.index(b"x")
+
+        # Mientras dure la pausa no debe enviar b"n".
+        time.sleep(0.12)
+        assert fake.written[idx_x + 1 :] == []
+
+        # Al vencer la ventana de asentamiento, el polling se reanuda solo.
+        assert _wait_until(lambda: b"n" in fake.written[idx_x + 1 :], timeout=1.5)
+    finally:
+        controller.disconnect_device()
