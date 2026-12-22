@@ -115,7 +115,7 @@ En la salida del polarímetro, un asterisco final en temperatura (`20.00*`) o lo
 
 | Clave en `config.json` | Valor por defecto (real) | Valor en modo `--simulate` (si es `null`) | Estado |
 | --- | --- | --- | --- |
-| `cmd_wavelength` | `"x"` | `"x"` | **Confirmado** (cambia longitud de onda y responde `589.44` / `882.60`). *Corrige la deducción previa `"1"` del video.* |
+| `cmd_wavelength` | `"1"` | `"1"` | **Confirmado en `Demo.mp4`** (atajo `F2`; cambia longitud de onda y responde `589.44` / `882.60`, disparando una lectura fresca para actualizar tarjetas y Excel). |
 | `cmd_read` | `"n"` | `"n"` | **Confirmado** (`n` o `a` imprimen lectura **con delimitador**, elegido en el menú del equipo). |
 | `cmd_print_plain` | `"p"` | `"p"` | **Confirmado** (imprime lectura **sin delimitador**, formato con espacios). |
 | `cmd_reset` | `"0"` | `"0"` | **Confirmado** (hace RESET en el equipo; requiere confirmación explícita `Yes` en la UI). |

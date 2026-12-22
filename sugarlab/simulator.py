@@ -22,7 +22,7 @@ class SimulatorTransport(Transport):
 
     def __init__(
         self,
-        cmd_wavelength: str = "x",
+        cmd_wavelength: str = "1",
         cmd_read: Optional[str] = "n",
         cmd_read_alt: Optional[str] = "a",
         cmd_print_plain: Optional[str] = "p",

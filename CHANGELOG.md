@@ -2,6 +2,16 @@
 
 Todos los cambios notables de **SugarLab MVP** se documentan en este archivo siguiendo el formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico.
 
+## [0.1.5] - 2026-12-22
+
+### Añadido y corregido
+- **Prompt `"Iniciar lectura"` al conectar en modo manual (`main_window.py`, `widgets.py`):** si el operador desactiva `Lectura en vivo` y pulsa `Conectar`, aparece el cuadro `"Iniciar lectura"` ofreciendo solicitar una lectura inmediata (`Sí`) o quedar en espera manual (`F6`/`F7`), actualizando además el aviso del panel principal.
+- **Cambio de longitud de onda con `F2` -> comando `'1'` (`config.py`, `config.json`, `config.example.json`, `simulator.py`, `device.py`):** restaurado `cmd_wavelength = "1"` (tecla verificada en `Demo.mp4` para alternar `589.44` ↔ `882.60 nm`), manteniendo `F2` como atajo de teclado en la UI.
+- **Visibilidad en Log serial y sincronización en Excel (`device.py`, `widgets.py`, `main_window.py`):**
+  - Nueva señal `command_sent` que registra los comandos enviados (`TX → '1'`, `TX → 'n'`, etc.) en el **Log crudo serial** junto a la respuesta del equipo (`589.44` / `882.60`).
+  - Al confirmarse un `WavelengthEvent`, el controlador solicita automáticamente 1 lectura fresca (~0.3 s después) incluso en modo manual para que las tarjetas y la columna `wavelength_nm` del CSV en Excel siempre reflejen la longitud de onda activa.
+- **Pruebas:** **85 pruebas verdes** (nuevas pruebas de prompt manual, refresco automático tras cambio de λ en modo manual, señal `command_sent` y registro de `wavelength_nm` en CSV).
+
 ## [0.1.4] - 2026-12-22
 
 ### Corregido

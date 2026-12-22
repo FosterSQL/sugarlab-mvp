@@ -65,6 +65,7 @@ class StubController(QObject):
     reading_received = Signal(object)
     wavelength_changed = Signal(float)
     raw_line = Signal(str)
+    command_sent = Signal(str)
     error = Signal(str)
 
     def __init__(self, reset_result: bool = True) -> None:
@@ -494,5 +495,82 @@ def test_expanding_raw_log_preserves_metric_card_minimum_heights(
         for card in cards:
             assert card.minimumHeight() >= 70
         assert window.live_panel.sugar_card.minimumHeight() >= 120
+    finally:
+        window.close()
+
+
+def test_manual_mode_connect_prompts_iniciar_lectura_and_requests_on_yes(
+    qapp, tmp_path: Path, monkeypatch
+) -> None:
+    window, _, controller, _ = _build_window(tmp_path)
+    prompts: list[tuple[str, str]] = []
+
+    def fake_question(parent, title, text, buttons, default_button):
+        prompts.append((title, text))
+        return QMessageBox.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", fake_question)
+    try:
+        window.live_poll_checkbox.setChecked(False)
+        window.connect_btn.click()
+
+        assert len(prompts) == 1
+        assert prompts[0][0] == "Iniciar lectura"
+        assert controller.request_reading_calls == 1
+    finally:
+        window.close()
+
+
+def test_manual_mode_connect_prompt_declined_waits_for_f6_f7(
+    qapp, tmp_path: Path, monkeypatch
+) -> None:
+    window, _, controller, _ = _build_window(tmp_path)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.No)
+    try:
+        window.live_poll_checkbox.setChecked(False)
+        window.connect_btn.click()
+
+        assert controller.request_reading_calls == 0
+        assert "F6" in window.live_panel.no_reading_label.text()
+    finally:
+        window.close()
+
+
+def test_auto_mode_connect_does_not_show_manual_prompt(
+    qapp, tmp_path: Path, monkeypatch
+) -> None:
+    window, _, controller, _ = _build_window(tmp_path)
+    prompts: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda parent, title, *args, **kwargs: (prompts.append(title), QMessageBox.No)[1],
+    )
+    try:
+        assert window.live_poll_checkbox.isChecked()
+        window.connect_btn.click()
+        assert prompts == []
+        assert controller.request_reading_calls == 0
+    finally:
+        window.close()
+
+
+def test_tx_command_logged_and_wavelength_recorded_in_csv(qapp, tmp_path: Path) -> None:
+    window, _, controller, _ = _build_window(tmp_path)
+    try:
+        controller.command_sent.emit("1")
+        assert "TX → '1'" in window.raw_log_panel.log_view.toPlainText()
+
+        reading_nir = _make_sample_reading(sugar_z=14.25, wavelength_nm=882.60)
+        controller.reading_received.emit(reading_nir)
+        window.title_edit.setText("Muestra NIR")
+        window.capture_btn.click()
+
+        csv_files = list(tmp_path.glob("mediciones_*.csv"))
+        assert len(csv_files) == 1
+        with csv_files[0].open("r", encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh, delimiter=","))
+        assert len(rows) == 1
+        assert float(rows[0]["wavelength_nm"]) == pytest.approx(882.60)
     finally:
         window.close()

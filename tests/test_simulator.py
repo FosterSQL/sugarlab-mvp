@@ -50,7 +50,7 @@ def test_write_when_closed_raises_error() -> None:
     sim.open()
     sim.close()
     with pytest.raises((TransportError, OSError)):
-        sim.write(b"x")
+        sim.write(b"1")
 
 
 def test_readline_timeout_and_closed() -> None:
@@ -128,7 +128,7 @@ def test_cmd_wavelength_toggles() -> None:
     sim = SimulatorTransport(seed=7)
     sim.open()
     try:
-        sim.write(b"x")
+        sim.write(b"1")
         assert sim.readline(timeout=0.5) == "882.60"
 
         sim.write(b"n")
@@ -136,7 +136,7 @@ def test_cmd_wavelength_toggles() -> None:
         assert reading_nir is not None
         assert "882.60" in reading_nir
 
-        sim.write(b"x\r")
+        sim.write(b"1\r")
         assert sim.readline(timeout=0.5) == "589.44"
 
         sim.write(b"n")
@@ -227,7 +227,7 @@ def test_simulated_lines_parse_with_protocol() -> None:
         assert 10.0 <= parsed_reading.sugar_z <= 20.0
         assert parsed_reading.wavelength_nm == pytest.approx(589.44)
 
-        sim.write(b"x")
+        sim.write(b"1")
         wl_line = sim.readline(timeout=0.5)
         assert wl_line is not None
         parsed_wl = protocol.parse_line(wl_line)

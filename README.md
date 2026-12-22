@@ -4,13 +4,13 @@ Aplicación de escritorio en Python 3.13 + PySide6 para capturar, visualizar y a
 
 ## Alcance del MVP
 
-**Incluido (`v0.1.2`):**
-- Conexión serial configurable (`9600 8N1` por defecto, confirmado en software Schmidt + Haensch P346; puertos detectados `COM4`/`COM6`) con reconexión automática y modo simulador (`--simulate`).
+**Incluido (`v0.1.5`):**
+- Conexión serial configurable (`9600 8N1` por defecto, confirmado en software Schmidt + Haensch P346; puertos detectados `COM4`/`COM6`) con buffer de líneas completas, reconexión automática y modo simulador (`--simulate`).
 - Parser defensivo para tramas separadas por `;`, espacios, eventos de longitud de onda (`589.44` / `882.60` nm) y líneas estadísticas (`min`, `max`, `mean`, `stdv`) o sin fecha.
-- Interfaz PySide6 en español con tarjetas en vivo, detección de valores por defecto (`*`), normalización de `-0.00 → 0.00`, casilla **Lectura en vivo** (polling con `n`), y captura rápida (`Enter` en campos de texto / `F5`).
-- Comandos confirmados del equipo: **Cambiar λ (`F2`, envía `'x'`)**, **Leer con delimitador (`F6`, envía `'n'`; el equipo también admite `'a'`)**, **Leer sin delimitador (`F7`, envía `'p'`)** y **Reset (envía `'0'`, con diálogo de confirmación obligatorio `No` por defecto)**.
-- Persistencia diaria *append-only* en `mediciones_YYYY-MM-DD.csv` (codificación `utf-8-sig` al crear, separador `;`, compatible con Excel) con hash SHA-256 por captura y log crudo diario `raw_YYYY-MM-DD.log` (UTF-8).
-- Suite automatizada de **66 pruebas** con `pytest` (incluyendo pruebas *smoke* de UI en modo `offscreen`).
+- Interfaz PySide6 en español (tema `Fusion` compatible con Windows 11 Modo Oscuro) con tarjetas en vivo, detección de valores por defecto (`*`), normalización de `-0.00 → 0.00`, casilla **Lectura en vivo** (con prompt **`Iniciar lectura`** al conectar en modo manual), y captura rápida (`Enter` en campos de texto / `F5`).
+- Comandos del equipo: **Cambiar λ (`F2`, envía `'1'`)** con refresco automático de lectura y registro en serial/Excel (`wavelength_nm`), **Leer con delimitador (`F6`, envía `'n'`; el equipo también admite `'a'`)**, **Leer sin delimitador (`F7`, envía `'p'`)** y **Reset (envía `'0'`, con diálogo de confirmación obligatorio `No` por defecto)**.
+- Persistencia diaria *append-only* en `mediciones_YYYY-MM-DD.csv` (codificación `utf-8-sig` al crear, separador `,` compatible con Excel en México/LatAm/US y autodetección de `;`) con hash SHA-256 por captura y log crudo diario `raw_YYYY-MM-DD.log` (UTF-8).
+- Suite automatizada de **85 pruebas** con `pytest` (incluyendo pruebas *smoke* de UI en modo `offscreen`).
 
 **Fuera de alcance en este MVP:**
 - Impresión directa.
@@ -52,7 +52,7 @@ pip install -r requirements.txt
 ## Configuración y carpeta de guardado
 
 - **Archivo de configuración:** `config.json` en la raíz de `sugarlab_mvp/` ya viene incluido con el perfil real del equipo (y `config.example.json` sirve como copia de respaldo si necesitas restaurarlo). Define puerto (`COM6`, o `COM4` según la PC), parámetros seriales (`9600 8N1` sin handshake), intervalos de *polling*/reconexión, terminador de línea y comandos:
-  - `cmd_wavelength`: `"x"` (confirmado; cambia λ y el equipo responde la nueva longitud).
+  - `cmd_wavelength`: `"1"` (atajo `F2`; cambia λ entre `589.44` y `882.60` nm y solicita una lectura fresca para registrar la nueva onda).
   - `cmd_read`: `"n"` (confirmado; imprime con delimitador; el equipo también admite `"a"`).
   - `cmd_print_plain`: `"p"` (confirmado; imprime sin delimitador).
   - `poll_enabled`: `true` (activa/desactiva desde la casilla **Lectura en vivo**).
@@ -117,4 +117,4 @@ Desde la carpeta `sugarlab_mvp` (con `.venv` activo):
 pytest
 ```
 
-La suite recolecta **66 pruebas** (`test_device.py`, `test_protocol.py`, `test_simulator.py`, `test_storage.py` y `test_ui_smoke.py`) y configura automáticamente `QT_QPA_PLATFORM=offscreen` en `tests/conftest.py`.
+La suite recolecta **85 pruebas** (`test_device.py`, `test_protocol.py`, `test_simulator.py`, `test_storage.py`, `test_transport.py` y `test_ui_smoke.py`) y configura automáticamente `QT_QPA_PLATFORM=offscreen` en `tests/conftest.py`.

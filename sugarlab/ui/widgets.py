@@ -751,6 +751,9 @@ class LiveReadingPanel(QFrame):
                 value_color="#0369A1",
             )
 
+    def set_no_reading_message(self, text: str) -> None:
+        self.no_reading_label.setText(text)
+
     def clear(self) -> None:
         self.no_reading_label.setVisible(True)
         self.live_badge.setVisible(False)
@@ -838,6 +841,12 @@ class RawLogPanel(QFrame):
     def append_line(self, line: str) -> None:
         stamp = datetime.now().strftime("%H:%M:%S")
         self.log_view.appendPlainText(f"[{stamp}] {line}")
+        self._line_count = min(self._line_count + 1, self._max_lines)
+        self._update_title()
+
+    def append_tx(self, command: str) -> None:
+        stamp = datetime.now().strftime("%H:%M:%S")
+        self.log_view.appendPlainText(f"[{stamp}] TX → {command!r}")
         self._line_count = min(self._line_count + 1, self._max_lines)
         self._update_title()
 

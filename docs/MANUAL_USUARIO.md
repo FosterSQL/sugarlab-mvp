@@ -73,12 +73,12 @@ El botón **`Capturar y Guardar (Enter / F5)`** permanece deshabilitado hasta re
 ## 5. Cambiar longitud de onda (`λ`)
 
 - Haga clic en **`Cambiar λ (F2)`** o presione la tecla **`F2`** (disponible cuando el equipo está conectado).
-- Esto envía el comando configurado en `cmd_wavelength` (**`"x"`** por defecto, confirmado para alternar entre `589.44` nm VIS y `882.60` nm NIR).
-- Cuando el equipo confirma el cambio, la tarjeta **Longitud de onda** y la barra de estado inferior se actualizan automáticamente.
+- Esto envía el comando configurado en `cmd_wavelength` (**`"1"`** por defecto, confirmado en `Demo.mp4` para alternar entre `589.44` nm VIS y `882.60` nm NIR).
+- El envío (`TX → '1'`) y la confirmación del equipo (`589.44` / `882.60`) aparecen en el **Log crudo serial**, se solicita automáticamente una lectura actualizada y la longitud de onda activa queda guardada en la columna `wavelength_nm` del CSV en Excel.
 
 ## 6. Leer datos del equipo (`F6`, `F7` y Lectura en vivo)
 
-- **Casilla `Lectura en vivo` (barra superior):** cuando está marcada, el programa solicita lecturas automáticamente cada segundo enviando `"n"` (`cmd_read`). Puede desmarcarla para pausar las lecturas automáticas y usar solo botones manuales; la preferencia se guarda en `config.json`.
+- **Casilla `Lectura en vivo` (barra superior):** cuando está marcada, el programa solicita lecturas automáticamente cada segundo enviando `"n"` (`cmd_read`). Si la desmarca antes de pulsar **Conectar**, al conectarse aparecerá el cuadro **`Iniciar lectura`** para elegir si desea tomar una lectura inmediata o quedar en espera manual (`F6` / `F7`); la preferencia se guarda en `config.json`.
 - **`Leer con delimitador (F6)`:** envía **`"n"`** al equipo (el delimitador se configura en el menú del equipo; el equipo también acepta `"a"`).
 - **`Leer sin delimitador (F7)`:** envía **`"p"`** al equipo para recibir la lectura en formato con espacios.
 

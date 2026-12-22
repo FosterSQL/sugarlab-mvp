@@ -87,6 +87,7 @@ class MainWindow(QMainWindow):
         self._connection_state = ConnectionState.DISCONNECTED
         self._latest_reading: Optional[Reading] = None
         self._last_error: str = ""
+        self._awaiting_manual_prompt: bool = False
         self._current_save_dir = Path(getattr(store, "save_dir", config.save_dir))
 
         self.setWindowTitle(
@@ -238,12 +239,14 @@ class MainWindow(QMainWindow):
         self.capture_btn.clicked.connect(self.capture_current_reading)
         buttons_row.addWidget(self.capture_btn, stretch=2)
 
+        wl_cmd = getattr(self._config, "cmd_wavelength", "1")
         self.wavelength_btn = QPushButton("Cambiar λ (F2)", card)
         self.wavelength_btn.setObjectName("wavelengthButton")
         self.wavelength_btn.setAutoDefault(False)
         self.wavelength_btn.setMinimumHeight(38)
         self.wavelength_btn.setToolTip(
-            "Envía 'x' al equipo para alternar longitud de onda (VIS 589.44 nm / NIR 882.60 nm)."
+            f"Envía '{wl_cmd}' al equipo para alternar longitud de onda "
+            "(VIS 589.44 nm / NIR 882.60 nm)."
         )
         self.wavelength_btn.clicked.connect(self._on_toggle_wavelength)
         buttons_row.addWidget(self.wavelength_btn, stretch=1)
@@ -374,6 +377,9 @@ class MainWindow(QMainWindow):
         self._controller.reading_received.connect(self._on_reading_received)
         self._controller.wavelength_changed.connect(self._on_wavelength_changed)
         self._controller.raw_line.connect(self._on_raw_line)
+        cmd_sent_sig = getattr(self._controller, "command_sent", None)
+        if cmd_sent_sig is not None:
+            cmd_sent_sig.connect(self._on_command_sent)
         self._controller.error.connect(self._on_controller_error)
 
     # ------------------------------------------------------------------
@@ -436,6 +442,7 @@ class MainWindow(QMainWindow):
             self._config.port = port
             self._safe_save_config()
 
+        self._awaiting_manual_prompt = not self.live_poll_checkbox.isChecked()
         self._controller.connect_device(port)
 
     def _set_connection_controls(self, state: ConnectionState, message: str) -> None:
@@ -467,6 +474,39 @@ class MainWindow(QMainWindow):
         if message:
             self._notify_status(message)
 
+        if state == ConnectionState.CONNECTED:
+            if not self.live_poll_checkbox.isChecked() and self._latest_reading is None:
+                self.live_panel.set_no_reading_message(
+                    "Conectado (manual) — pulse F6 o F7 para iniciar lectura"
+                )
+            if self._awaiting_manual_prompt:
+                self._awaiting_manual_prompt = False
+                self._prompt_manual_initial_reading()
+        elif state == ConnectionState.DISCONNECTED:
+            self._awaiting_manual_prompt = False
+            if self._latest_reading is None:
+                self.live_panel.set_no_reading_message(
+                    "Sin lectura reciente — conecte el equipo o solicite lectura"
+                )
+
+    def _prompt_manual_initial_reading(self) -> None:
+        reply = QMessageBox.question(
+            self,
+            "Iniciar lectura",
+            "Equipo conectado en modo manual (Lectura en vivo desactivada).\n\n"
+            "¿Desea iniciar lectura ahora?\n"
+            "También puede usar F6 (con delimitador) o F7 (sin delimitador).",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if reply == QMessageBox.Yes:
+            self._notify_status("Iniciando lectura manual…")
+            self._controller.request_reading()
+        else:
+            self._notify_status(
+                "Conectado en modo manual — pulse F6 o F7 para iniciar lectura."
+            )
+
     def _on_reading_received(self, reading: Reading) -> None:
         self._latest_reading = reading
         self.live_panel.update_reading(reading)
@@ -474,7 +514,10 @@ class MainWindow(QMainWindow):
 
     def _on_wavelength_changed(self, wavelength_nm: float) -> None:
         self.live_panel.update_wavelength(wavelength_nm)
-        self._notify_status(f"Longitud de onda confirmada: {format_reading_value(wavelength_nm, 2)} nm")
+        self._notify_status(
+            f"Longitud de onda confirmada: {format_reading_value(wavelength_nm, 2)} nm "
+            "(actualizando lectura…)"
+        )
 
     def _on_raw_line(self, line: str) -> None:
         self.raw_log_panel.append_line(line)
@@ -482,6 +525,9 @@ class MainWindow(QMainWindow):
             self._store.log_raw(line)
         except Exception as exc:
             self._notify_status(f"No se pudo escribir el log crudo: {exc}")
+
+    def _on_command_sent(self, command: str) -> None:
+        self.raw_log_panel.append_tx(command)
 
     def _on_controller_error(self, message: str) -> None:
         self._last_error = message
@@ -522,7 +568,8 @@ class MainWindow(QMainWindow):
         return measurement
 
     def _on_toggle_wavelength(self) -> None:
-        self._notify_status("Solicitando cambio de longitud de onda ('x')…")
+        wl_cmd = getattr(self._config, "cmd_wavelength", "1")
+        self._notify_status(f"Solicitando cambio de longitud de onda ('{wl_cmd}')…")
         self._controller.toggle_wavelength()
 
     def _on_request_reading(self) -> None:

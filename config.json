@@ -8,7 +8,7 @@
   "rtscts": false,
   "save_dir": "Mediciones",
   "csv_delimiter": ",",
-  "cmd_wavelength": "x",
+  "cmd_wavelength": "1",
   "cmd_read": "n",
   "cmd_print_plain": "p",
   "cmd_reset": "0",

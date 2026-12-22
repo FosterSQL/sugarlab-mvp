@@ -257,7 +257,7 @@ def test_real_mode_keybind_commands_and_polling_toggle() -> None:
         controller.request_plain_print()
         assert controller.send_reset() is True
         assert _wait_until(lambda: len(fake.written) >= 4, timeout=1.5)
-        assert fake.written[:4] == [b"x", b"n", b"p", b"0"]
+        assert fake.written[:4] == [b"1", b"n", b"p", b"0"]
 
         # Al activar polling en caliente debe enviar b"n" periódicamente
         controller.set_polling(True)
@@ -378,8 +378,8 @@ def test_toggle_wavelength_pauses_polling_until_confirmation() -> None:
         assert _wait_until(lambda: b"n" in fake.written, timeout=2.0)
 
         controller.toggle_wavelength()
-        assert _wait_until(lambda: b"x" in fake.written, timeout=1.5)
-        idx_x = fake.written.index(b"x")
+        assert _wait_until(lambda: b"1" in fake.written, timeout=1.5)
+        idx_x = fake.written.index(b"1")
 
         # Durante la ventana de asentamiento no debe dispararse b"n" tras b"x".
         time.sleep(0.25)
@@ -414,8 +414,8 @@ def test_toggle_wavelength_resumes_polling_after_settle_window_without_reply() -
         assert _wait_until(lambda: b"n" in fake.written, timeout=2.0)
 
         controller.toggle_wavelength()
-        assert _wait_until(lambda: b"x" in fake.written, timeout=1.5)
-        idx_x = fake.written.index(b"x")
+        assert _wait_until(lambda: b"1" in fake.written, timeout=1.5)
+        idx_x = fake.written.index(b"1")
 
         # Mientras dure la pausa no debe enviar b"n".
         time.sleep(0.12)
@@ -423,5 +423,43 @@ def test_toggle_wavelength_resumes_polling_after_settle_window_without_reply() -
 
         # Al vencer la ventana de asentamiento, el polling se reanuda solo.
         assert _wait_until(lambda: b"n" in fake.written[idx_x + 1 :], timeout=1.5)
+    finally:
+        controller.disconnect_device()
+
+
+def test_manual_mode_wavelength_change_triggers_single_fresh_reading_and_tx_signal() -> None:
+    _get_app()
+    cfg = AppConfig(
+        poll_enabled=False,
+        poll_interval_ms=2000,
+        reconnect_interval_ms=100,
+    )
+    controller = DeviceController(config=cfg, simulate=True)
+
+    states: list[ConnectionState] = []
+    wavelengths: list[float] = []
+    readings: list[Reading] = []
+    sent_cmds: list[str] = []
+    controller.state_changed.connect(lambda st, _msg: states.append(st))
+    controller.wavelength_changed.connect(wavelengths.append)
+    controller.reading_received.connect(readings.append)
+    controller.command_sent.connect(sent_cmds.append)
+
+    try:
+        controller.connect_device("SIM")
+        assert _wait_until(lambda: ConnectionState.CONNECTED in states, timeout=2.0)
+
+        # En modo manual no debe haber lecturas automáticas antes de pedirlas.
+        time.sleep(0.15)
+        assert readings == []
+
+        # Al cambiar longitud de onda, envía "1", confirma 882.60 y dispara 1 lectura fresca.
+        controller.toggle_wavelength()
+        assert _wait_until(lambda: len(wavelengths) >= 1, timeout=2.0)
+        assert wavelengths[0] == pytest.approx(882.60)
+        assert _wait_until(lambda: len(readings) >= 1, timeout=2.0)
+        assert readings[-1].wavelength_nm == pytest.approx(882.60)
+        assert "1" in sent_cmds
+        assert "n" in sent_cmds
     finally:
         controller.disconnect_device()

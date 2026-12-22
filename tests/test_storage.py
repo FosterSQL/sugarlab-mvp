@@ -61,7 +61,7 @@ def test_config_load_creates_default_file(tmp_path: Path) -> None:
     assert cfg.csv_delimiter == ","
     assert cfg.resolve_save_dir(tmp_path) == (tmp_path / "Mediciones").resolve()
     assert format_save_dir_for_config(tmp_path / "datos" / "zafra", tmp_path) == "datos/zafra"
-    assert cfg.cmd_wavelength == "x"
+    assert cfg.cmd_wavelength == "1"
     assert cfg.cmd_read == "n"
     assert cfg.cmd_print_plain == "p"
     assert cfg.cmd_reset == "0"
@@ -72,7 +72,7 @@ def test_config_load_creates_default_file(tmp_path: Path) -> None:
 
     saved_data = json.loads(cfg_path.read_text(encoding="utf-8"))
     assert saved_data["csv_delimiter"] == ","
-    assert saved_data["cmd_wavelength"] == "x"
+    assert saved_data["cmd_wavelength"] == "1"
     assert saved_data["cmd_read"] == "n"
     assert saved_data["cmd_print_plain"] == "p"
     assert saved_data["cmd_reset"] == "0"
@@ -128,7 +128,7 @@ def test_config_load_tolerates_unknown_and_missing_keys(tmp_path: Path) -> None:
     # Campos faltantes caen en sus valores por defecto.
     assert cfg.baudrate == 9600
     assert cfg.csv_delimiter == ","
-    assert cfg.cmd_wavelength == "x"
+    assert cfg.cmd_wavelength == "1"
     assert cfg.cmd_read == "n"
     assert cfg.cmd_print_plain == "p"
     assert cfg.cmd_reset == "0"

@@ -23,6 +23,7 @@ class _DeviceWorker(QObject):
     reading_received = Signal(object)
     wavelength_changed = Signal(float)
     raw_line = Signal(str)
+    command_sent = Signal(str)
     error = Signal(str)
     finished = Signal()
 
@@ -126,6 +127,7 @@ class _DeviceWorker(QObject):
     def _send_command(self, transport: Transport, cmd: str) -> None:
         payload = f"{cmd}{self._line_ending}".encode("utf-8")
         transport.write(payload)
+        self.command_sent.emit(cmd)
 
     def _handle_line(self, line: str) -> ParsedLine:
         self.raw_line.emit(line)
@@ -186,6 +188,7 @@ class _DeviceWorker(QObject):
                 )
 
                 next_poll_at = time.monotonic()
+                pending_single_read_at: Optional[float] = None
                 lost_connection = False
 
                 try:
@@ -207,6 +210,7 @@ class _DeviceWorker(QObject):
                                 next_poll_at = max(
                                     next_poll_at, now_cmd + self._wavelength_settle_s
                                 )
+                                pending_single_read_at = None
                             else:
                                 next_poll_at = max(
                                     next_poll_at, now_cmd + self._command_gap_s
@@ -220,10 +224,22 @@ class _DeviceWorker(QObject):
                         if polling_active and now >= next_poll_at:
                             self._send_command(transport, self._cmd_read)
                             next_poll_at = now + self._poll_interval_s
+                            pending_single_read_at = None
+                        elif (
+                            pending_single_read_at is not None
+                            and not polling_active
+                            and self._cmd_read is not None
+                            and now >= pending_single_read_at
+                        ):
+                            self._send_command(transport, self._cmd_read)
+                            pending_single_read_at = None
 
                         if polling_active:
                             remaining = max(0.0, next_poll_at - time.monotonic())
                             read_timeout = max(0.02, min(0.1, remaining))
+                        elif pending_single_read_at is not None:
+                            remaining = max(0.0, pending_single_read_at - time.monotonic())
+                            read_timeout = max(0.02, min(0.05, remaining))
                         else:
                             read_timeout = 0.05
 
@@ -231,7 +247,11 @@ class _DeviceWorker(QObject):
                         if line is not None:
                             parsed = self._handle_line(line)
                             if isinstance(parsed, WavelengthEvent):
-                                next_poll_at = min(next_poll_at, time.monotonic() + 0.3)
+                                now_wl = time.monotonic()
+                                if polling_active:
+                                    next_poll_at = min(next_poll_at, now_wl + 0.3)
+                                elif self._cmd_read is not None:
+                                    pending_single_read_at = now_wl + 0.3
                 except (TransportError, OSError) as exc:
                     if not self._stop_event.is_set():
                         lost_connection = True
@@ -262,6 +282,7 @@ class DeviceController(QObject):
     reading_received = Signal(object)
     wavelength_changed = Signal(float)
     raw_line = Signal(str)
+    command_sent = Signal(str)
     error = Signal(str)
 
     def __init__(
@@ -321,6 +342,7 @@ class DeviceController(QObject):
         worker.reading_received.connect(self.reading_received)
         worker.wavelength_changed.connect(self.wavelength_changed)
         worker.raw_line.connect(self.raw_line)
+        worker.command_sent.connect(self.command_sent)
         worker.error.connect(self.error)
         worker.finished.connect(thread.quit)
         thread.started.connect(worker.run)
